@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>Soccer Quiz Ultimate - Leaderboard & 10s Timer</title>
+    <style>
+        :root { --field-green: #2e7d32; --teamA-color: #ff4444; --teamB-color: #4444ff; }
+        * { box-sizing: border-box; }
+        body { margin: 0; font-family: 'Segoe UI', sans-serif; background: #1a1a1a; color: white; touch-action: manipulation; overflow: hidden; }
+        
+        /* Menu & Leaderboard */
+        #menu-screen { position: fixed; inset: 0; background: linear-gradient(135deg, #1a1a1a, #2e7d32); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 3000; padding: 20px; overflow-y: auto; }
+        .card { background: white; color: #333; padding: 25px; border-radius: 20px; width: 90%; max-width: 650px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.5); margin-bottom: 20px; }
+        
+        #leaderboard-box { max-height: 180px; overflow-y: auto; text-align: left; margin-top: 10px; border-top: 1px solid #ddd; padding-top: 10px; }
+        .lb-item { display: flex; justify-content: space-between; padding: 8px; border-bottom: 1px dashed #ccc; font-size: 15px; }
+
+        /* Sân bóng */
+        #pitch { width: 100vw; height: 100vh; background: var(--field-green); position: relative; display: none; flex-direction: row; }
+        #score-header { position: absolute; top: 0; left: 0; width: 100%; height: 75px; display: flex; justify-content: center; align-items: center; gap: 80px; background: rgba(0,0,0,0.85); z-index: 200; border-bottom: 3px solid gold; }
+        
+        .zone { width: 30%; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 15px; padding: 20px; z-index: 100; }
+        .center-side { width: 40%; padding-top: 100px; }
+        
+        /* Câu hỏi & Timer */
+        #quiz-card { background: white; color: #333; padding: 25px; border-radius: 20px; border: 6px solid #ffd700; text-align: center; width: 100%; position: relative; }
+        #timer-container { width: 100%; height: 12px; background: #eee; margin-top: 15px; border-radius: 6px; overflow: hidden; border: 1px solid #ccc; }
+        #timer-bar { width: 100%; height: 100%; background: #4caf50; transition: width 0.1s linear; }
+
+        /* Nút đáp án */
+        .btn-ans { width: 100%; padding: 20px; font-size: 22px; font-weight: bold; border: none; border-radius: 12px; color: white; cursor: pointer; box-shadow: 0 6px 0 rgba(0,0,0,0.2); transition: 0.1s; }
+        .btn-teamA { background: var(--teamA-color); }
+        .btn-teamB { background: var(--teamB-color); }
+        .btn-ans:active { transform: translateY(4px); box-shadow: 0 2px 0 rgba(0,0,0,0.2); }
+
+        /* Overlays */
+        #pause-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.9); display: none; flex-direction: column; align-items: center; justify-content: center; z-index: 4000; }
+        #goal-anim { position: fixed; inset: 0; display: none; justify-content: center; align-items: center; background: rgba(0,0,0,0.5); z-index: 1000; font-size: 120px; color: gold; font-weight: 900; text-shadow: 5px 5px #000; }
+        
+        #pause-btn { position: absolute; top: 15px; right: 20px; z-index: 500; padding: 10px 20px; background: #ffd700; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; color: #333; }
+
+        .player { position: absolute; font-size: 90px; transition: 0.6s; z-index: 50; }
+        #ball { position: absolute; width: 45px; height: 45px; background: white; border-radius: 50%; border: 3px solid #333; left: 50%; top: 70%; transform: translate(-50%, -50%); transition: 0.5s; z-index: 51; }
+    </style>
+</head>
+<body>
+
+    <div id="menu-screen">
+        <h1 style="font-size: 45px; margin-bottom: 15px; text-shadow: 2px 2px #000;">⚽ SOCCER QUIZ ULTIMATE</h1>
+        
+        <div class="card">
+            <h3>THIẾT LẬP TRẬN ĐẤU</h3>
+            <div style="margin-bottom: 15px;">
+                <input type="text" id="nameA" value="Tổ 1" style="width:40%; padding:10px; font-size: 18px; border-radius: 5px; border: 1px solid #ccc;">
+                <b style="font-size: 20px;"> VS </b>
+                <input type="text" id="nameB" value="Tổ 2" style="width:40%; padding:10px; font-size: 18px; border-radius: 5px; border: 1px solid #ccc;">
+            </div>
+            <select id="set-select" style="width:85%; padding:12px; font-size: 18px; margin-bottom: 20px; border-radius: 8px;">
+                <option value="toan">Bộ 1: Toán học (10 câu)</option>
+                <option value="tienganh">Bộ 2: Tiếng Anh (10 câu)</option>
+                <option value="kienthuc">Bộ 3: Kiến thức tổng hợp (10 câu)</option>
+            </select>
+            <br>
+            <button onclick="prepareGame()" style="padding: 15px 60px; background: #ffd700; border:none; border-radius:50px; font-weight:bold; font-size: 20px; cursor:pointer; box-shadow: 0 5px 0 #b8860b;">BẮT ĐẦU</button>
+        </div>
+
+        <div class="card" style="max-width: 500px;">
+            <h3 style="margin:0">🏆 BẢNG VÀNG CHIẾN THẮNG</h3>
+            <div id="leaderboard-box"></div>
+            <button onclick="clearHistory()" style="background:none; border:none; color:red; cursor:pointer; font-size:12px; margin-top:10px;">Xóa lịch sử</button>
+        </div>
+    </div>
+
+    <button id="pause-btn" style="display:none;" onclick="togglePause()">⏸ TẠM DỪNG</button>
+
+    <div id="pause-overlay">
+        <div class="card" style="max-width: 350px;">
+            <h2 style="margin-top:0">ĐÃ TẠM DỪNG</h2>
+            <button onclick="togglePause()" style="width:100%; padding:15px; margin:5px 0; background:#2e7d32; color:white; border:none; border-radius:10px; font-weight:bold; cursor:pointer;">TIẾP TỤC</button>
+            <button onclick="saveAndEnd()" style="width:100%; padding:15px; margin:5px 0; background:#ff9800; color:white; border:none; border-radius:10px; font-weight:bold; cursor:pointer;">KẾT THÚC & LƯU</button>
+            <button onclick="location.reload()" style="width:100%; padding:15px; margin:5px 0; background:#f44336; color:white; border:none; border-radius:10px; font-weight:bold; cursor:pointer;">THOÁT</button>
+        </div>
+    </div>
+
+    <div id="pitch">
+        <div id="score-header">
+            <div id="displayA" style="color: var(--teamA-color); font-size: 30px; font-weight: bold;"></div>
+            <div style="font-size: 40px; color: gold;">VS</div>
+            <div id="displayB" style="color: var(--teamB-color); font-size: 30px; font-weight: bold;"></div>
+        </div>
+
+        <div class="zone" id="zoneA"></div>
+
+        <div class="zone center-side">
+            <div id="quiz-card">
+                <h2 id="question-text" style="margin:0; font-size: 30px; line-height: 1.2;"></h2>
+                <div id="timer-container">
+                    <div id="timer-bar"></div>
+                </div>
+                <div id="timer-text" style="margin-top:5px; font-weight:bold; color:#ff4444; font-size: 20px;">10s</div>
+            </div>
+        </div>
+
+        <div class="zone" id="zoneB"></div>
+
+        <div id="playerA" class="player" style="left: 15%; top: 60%;">🏃‍♂️</div>
+        <div id="playerB" class="player" style="right: 15%; top: 60%;">🏃‍♀️</div>
+        <div id="ball"></div>
+    </div>
+
+    <div id="goal-anim">VÀOOO!!!</div>
+
+    <audio id="snd-cheer" src="https://www.soundjay.com/misc/sounds/cheer-01.mp3"></audio>
+    <audio id="snd-whistle" src="https://www.soundjay.com/misc/sounds/referee-whistle-01.mp3"></audio>
+
+<script>
+    const questionSets = {
+        toan: [
+            { q: "12 x 5 = ?", a: "60", others: ["50", "65"] },
+            { q: "Số liền trước của 100 là?", a: "99", others: ["101", "90"] },
+            { q: "81 : 9 = ?", a: "9", others: ["8", "7"] },
+            { q: "Hình tròn có bao nhiêu cạnh?", a: "0", others: ["1", "Vô số"] },
+            { q: "25% của 100 là?", a: "25", others: ["50", "75"] },
+            { q: "9 x 6 = ?", a: "54", others: ["45", "63"] },
+            { q: "Số chẵn nhỏ nhất là?", a: "0", others: ["2", "1"] },
+            { q: "100 - 33 = ?", a: "67", others: ["77", "57"] },
+            { q: "7 x 7 = ?", a: "49", others: ["48", "50"] },
+            { q: "Một ngày có bao nhiêu giờ?", a: "24", others: ["12", "60"] }
+        ],
+        tienganh: [
+            { q: "Màu vàng là gì?", a: "Yellow", others: ["Red", "Blue"] },
+            { q: "Số 15 là?", a: "Fifteen", others: ["Fifty", "Five"] },
+            { q: "Chào buổi sáng?", a: "Good Morning", others: ["Good Night", "Hello"] },
+            { q: "Con voi là?", a: "Elephant", others: ["Tiger", "Lion"] },
+            { q: "Số 20 là?", a: "Twenty", others: ["Twelve", "Two"] },
+            { q: "Cái bàn là?", a: "Table", others: ["Chair", "Bed"] },
+            { q: "Màu đen là?", a: "Black", others: ["White", "Brown"] },
+            { q: "Gia đình là?", a: "Family", others: ["Friend", "Teacher"] },
+            { q: "Quả chuối là?", a: "Banana", others: ["Apple", "Grape"] },
+            { q: "Học sinh là?", a: "Student", others: ["Worker", "Doctor"] }
+        ],
+        kienthuc: [
+            { q: "Thủ đô của Việt Nam là?", a: "Hà Nội", others: ["TP.HCM", "Đà Nẵng"] },
+            { q: "Động vật nào là chúa sơn lâm?", a: "Hổ", others: ["Sư tử", "Báo"] },
+            { q: "Sông nào dài nhất thế giới?", a: "Sông Nile", others: ["Sông Amazon", "Sông Hồng"] },
+            { q: "Mặt trời mọc ở hướng nào?", a: "Hướng Đông", others: ["Hướng Tây", "Hướng Nam"] },
+            { q: "Bộ phim nào có chú chuột Mickey?", a: "Disney", others: ["Marvel", "DC"] }
+        ]
+    };
+
+    let currentSet = [], currentQ = 0, scores = [0, 0], teamNames = ["", ""];
+    let timeLeft = 10, timerId = null, isPaused = false, isLocked = false;
+
+    window.onload = updateLeaderboardDisplay;
+
+    function prepareGame() {
+        teamNames[0] = document.getElementById('nameA').value || "Đội A";
+        teamNames[1] = document.getElementById('nameB').value || "Đội B";
+        const selected = document.getElementById('set-select').value;
+        currentSet = shuffle(questionSets[selected]);
+        
+        document.getElementById('menu-screen').style.display = 'none';
+        document.getElementById('pitch').style.display = 'flex';
+        document.getElementById('pause-btn').style.display = 'block';
+        
+        currentQ = 0; scores = [0, 0];
+        updateScoreUI();
+        loadQuestion();
+    }
+
+    function loadQuestion() {
+        if (currentQ >= currentSet.length) { saveAndEnd(); return; }
+        isLocked = false;
+        clearInterval(timerId);
+        timeLeft = 10;
+        updateTimerUI();
+        
+        const qData = currentSet[currentQ];
+        document.getElementById('question-text').innerText = `Câu ${currentQ+1}: ${qData.q}`;
+        const opts = shuffle([qData.a, ...qData.others]);
+        createButtons('zoneA', [...opts], 0);
+        createButtons('zoneB', shuffle([...opts]), 1);
+        resetAssets();
+        startTimer();
+    }
+
+    function startTimer() {
+        timerId = setInterval(() => {
+            if (!isPaused) {
+                timeLeft -= 0.1;
+                if (timeLeft <= 0) {
+                    timeLeft = 0;
+                    clearInterval(timerId);
+                    handleTimeOut();
+                }
+                updateTimerUI();
+            }
+        }, 100);
+    }
+
+    function updateTimerUI() {
+        const bar = document.getElementById('timer-bar');
+        const txt = document.getElementById('timer-text');
+        const percentage = (timeLeft / 10) * 100;
+        bar.style.width = percentage + "%";
+        txt.innerText = Math.ceil(timeLeft) + "s";
+        bar.style.background = timeLeft < 3 ? "#f44336" : "#4caf50";
+    }
+
+    function handleTimeOut() {
+        isLocked = true;
+        document.getElementById('question-text').innerText = "HẾT GIỜ! Đáp án đúng: " + currentSet[currentQ].a;
+        setTimeout(() => { currentQ++; loadQuestion(); }, 2500);
+    }
+
+    function createButtons(zoneId, opts, teamIdx) {
+        const zone = document.getElementById(zoneId);
+        zone.innerHTML = `<h2 style='margin:0; color:white;'>${teamNames[teamIdx]}</h2>`;
+        opts.forEach(text => {
+            const btn = document.createElement('button');
+            btn.className = `btn-ans ${teamIdx === 0 ? 'btn-teamA' : 'btn-teamB'}`;
+            btn.innerText = text;
+            btn.onclick = () => {
+                if (isLocked || isPaused) return;
+                if (text === currentSet[currentQ].a) {
+                    isLocked = true;
+                    clearInterval(timerId);
+                    animateGoal(teamIdx);
+                } else { btn.style.opacity = "0.2"; btn.disabled = true; }
+            };
+            zone.appendChild(btn);
+        });
+    }
+
+    function animateGoal(team) {
+        const ball = document.getElementById('ball');
+        if (team === 0) {
+            document.getElementById('playerA').style.left = "70%";
+            ball.style.left = "95%";
+            setTimeout(() => finishGoal(0), 600);
+        } else {
+            document.getElementById('playerB').style.right = "70%";
+            ball.style.left = "5%";
+            setTimeout(() => finishGoal(1), 600);
+        }
+    }
+
+    function finishGoal(team) {
+        scores[team]++;
+        updateScoreUI();
+        document.getElementById('snd-cheer').play();
+        document.getElementById('goal-anim').style.display = 'flex';
+        setTimeout(() => {
+            document.getElementById('goal-anim').style.display = 'none';
+            currentQ++; loadQuestion();
+        }, 1800);
+    }
+
+    function updateScoreUI() {
+        document.getElementById('displayA').innerText = `${teamNames[0]}: ${scores[0]}`;
+        document.getElementById('displayB').innerText = `${teamNames[1]}: ${scores[1]}`;
+    }
+
+    function togglePause() {
+        isPaused = !isPaused;
+        document.getElementById('pause-overlay').style.display = isPaused ? 'flex' : 'none';
+    }
+
+    function saveAndEnd() {
+        clearInterval(timerId);
+        const win = scores[0] > scores[1] ? teamNames[0] : (scores[1] > scores[0] ? teamNames[1] : "Hòa");
+        const matchData = {
+            winner: win,
+            score: `${scores[0]}-${scores[1]}`,
+            teams: `${teamNames[0]} vs ${teamNames[1]}`,
+            date: new Date().toLocaleDateString() + " " + new Date().getHours() + ":" + new Date().getMinutes()
+        };
+
+        let history = JSON.parse(localStorage.getItem('soccerHistory') || "[]");
+        history.unshift(matchData);
+        localStorage.setItem('soccerHistory', JSON.stringify(history.slice(0, 10)));
+
+        alert(`TRẬN ĐẤU KẾT THÚC!\n🏆 Người thắng: ${win}`);
+        location.reload();
+    }
+
+    function updateLeaderboardDisplay() {
+        const history = JSON.parse(localStorage.getItem('soccerHistory') || "[]");
+        const lb = document.getElementById('leaderboard-box');
+        lb.innerHTML = history.length ? "" : "<p style='color:#888'>Chưa có dữ liệu thi đấu.</p>";
+        history.forEach(item => {
+            lb.innerHTML += `
+                <div class="lb-item">
+                    <span>🥇 <b>${item.winner}</b> (${item.score})</span>
+                    <span style="font-size:11px; color:#777;">${item.date}</span>
+                </div>`;
+        });
+    }
+
+    function clearHistory() { if(confirm("Xóa lịch sử thi đấu?")) { localStorage.removeItem('soccerHistory'); updateLeaderboardDisplay(); } }
+    function shuffle(array) { return array.sort(() => Math.random() - 0.5); }
+    function resetAssets() {
+        document.getElementById('ball').style.left = "50%";
+        document.getElementById('playerA').style.left = "15%";
+        document.getElementById('playerB').style.right = "15%";
+    }
+</script>
+</body>
+</html>
